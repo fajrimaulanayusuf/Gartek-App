@@ -21,10 +21,11 @@ public class Esp32ApiClient {
         void onError(String message);
     }
 
-    private static final int CONNECT_TIMEOUT_MS = 4000;
-    private static final int READ_TIMEOUT_MS = 4000;
+    private static final int CONNECT_TIMEOUT_MS = 3500;
+    private static final int READ_TIMEOUT_MS = 3500;
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService pollExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService controlExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     public static String normalizeIp(String raw) {
@@ -60,7 +61,7 @@ public class Esp32ApiClient {
             postError(callback, "Alamat IP ESP32 kosong");
             return;
         }
-        executor.execute(() -> {
+        pollExecutor.execute(() -> {
             try {
                 String body = httpRequest("http://" + host + "/status", "GET", null);
                 JSONObject json = new JSONObject(body);
@@ -85,10 +86,10 @@ public class Esp32ApiClient {
             postError(callback, "URL Firebase kosong");
             return;
         }
-        executor.execute(() -> {
+        pollExecutor.execute(() -> {
             try {
                 String body = httpRequest(url + "/gartek/status.json", "GET", null);
-                if (body == null || body.trim().equals("null") || body.trim().isEmpty()) {
+                if (body.trim().equals("null") || body.trim().isEmpty()) {
                     postError(callback, "Belum ada data dari ESP32 di Firebase");
                     return;
                 }
@@ -101,11 +102,11 @@ public class Esp32ApiClient {
     }
 
     public void setFirebaseAuto(String baseUrl, boolean enabled, Callback<Void> callback) {
-        sendFirebasePut(baseUrl, "/gartek/control/auto.json", enabled ? "true" : "false", callback);
+        sendFirebasePut(baseUrl, "/gartek/control/auto.json", Boolean.toString(enabled), callback);
     }
 
     public void setFirebasePump(String baseUrl, boolean enabled, Callback<Void> callback) {
-        sendFirebasePut(baseUrl, "/gartek/control/pump.json", enabled ? "true" : "false", callback);
+        sendFirebasePut(baseUrl, "/gartek/control/pump.json", Boolean.toString(enabled), callback);
     }
 
     private GardenStatus parseStatus(JSONObject json) {
@@ -128,7 +129,7 @@ public class Esp32ApiClient {
             postError(callback, "Alamat IP ESP32 kosong");
             return;
         }
-        executor.execute(() -> {
+        controlExecutor.execute(() -> {
             try {
                 httpRequest("http://" + host + path, "GET", null);
                 postSuccess(callback, null);
@@ -144,7 +145,7 @@ public class Esp32ApiClient {
             postError(callback, "URL Firebase kosong");
             return;
         }
-        executor.execute(() -> {
+        controlExecutor.execute(() -> {
             try {
                 httpRequest(url + path, "PUT", jsonBody);
                 postSuccess(callback, null);
@@ -163,6 +164,7 @@ public class Esp32ApiClient {
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
             conn.setReadTimeout(READ_TIMEOUT_MS);
             conn.setUseCaches(false);
+            conn.setRequestProperty("Connection", "keep-alive");
 
             if (jsonBody != null) {
                 conn.setDoOutput(true);

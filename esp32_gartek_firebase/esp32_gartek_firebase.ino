@@ -10,10 +10,11 @@
 // ==========================================
 // 1. KONFIGURASI WIFI & FIREBASE
 // ==========================================
-const char* ssid = "sosis solo";
-const char* password = "123456788";
+const char* ssid = "Pak Jono_4G";
+const char* password = "Ramadhan";
 
-const char* FIREBASE_URL = "https://gartek-69d6c-default-rtdb.asia-southeast1.firebasedatabase.app";
+const char* FIREBASE_HOST = "gartek-69d6c-default-rtdb.asia-southeast1.firebasedatabase.app";
+const char* FIREBASE_URL  = "https://gartek-69d6c-default-rtdb.asia-southeast1.firebasedatabase.app";
 
 // ==========================================
 // 2. KONFIGURASI PIN & HARDWARE
@@ -45,7 +46,14 @@ const int WET_STOP_THRESHOLD = 50;
 DHT dht(PIN_DHT, DHTTYPE);
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 WebServer server(80);
-WiFiClientSecure secureClient;
+
+// Dua klien TLS terpisah:
+// 1) streamClient khusus mendengar perintah Firebase secara real-time (SSE)
+// 2) statusClient khusus mengirim data sensor dengan koneksi keep-alive
+WiFiClientSecure streamClient;
+WiFiClientSecure statusClient;
+HTTPClient statusHttp;
+bool statusHttpReady = false;
 
 float temperature = 0.0;
 float airHumidity = 0.0;
@@ -56,12 +64,21 @@ int activeDryThreshold = BASE_DRY_THRESHOLD;
 bool autoMode = true;
 bool pumpState = false;
 bool firebaseControlInitialized = false;
+bool statusDirty = true;
+
+// State parser SSE
+bool streamConnected = false;
+String currentEvent = "";
+unsigned long lastStreamActivity = 0;
+unsigned long lastStreamRetry = 0;
+const unsigned long STREAM_TIMEOUT_MS = 45000;
+const unsigned long STREAM_RETRY_MS   = 2000;
 
 unsigned long lastSensorRead = 0;
 const unsigned long SENSOR_INTERVAL = 2000;
 
-unsigned long lastFirebaseSync = 0;
-const unsigned long FIREBASE_INTERVAL = 3000;
+unsigned long lastStatusPush = 0;
+const unsigned long STATUS_INTERVAL = 2500;
 
 unsigned long ipDisplayUntil = 0;
 
@@ -69,7 +86,10 @@ unsigned long ipDisplayUntil = 0;
 // 5. FUNGSI KONTROL POMPA & RELAY
 // ==========================================
 void setPump(bool state) {
-  pumpState = state;
+  if (pumpState != state) {
+    pumpState = state;
+    statusDirty = true;
+  }
   if (RELAY_ACTIVE_LOW) {
     digitalWrite(PIN_RELAY, state ? LOW : HIGH);
   } else {
@@ -108,74 +128,165 @@ void readSensorsAndControl() {
 }
 
 // ==========================================
-// 7. SINKRONISASI FIREBASE REALTIME DATABASE
+// 7. FIREBASE STATUS (KEEP-ALIVE) & STREAM (SSE REAL-TIME)
 // ==========================================
 void pushFirebaseControl(bool autoVal, bool pumpVal) {
   if (WiFi.status() != WL_CONNECTED) return;
   HTTPClient http;
+  http.setReuse(false);
   String url = String(FIREBASE_URL) + "/gartek/control.json";
-  if (http.begin(secureClient, url)) {
+  if (http.begin(statusClient, url)) {
     http.addHeader("Content-Type", "application/json");
     String payload = "{\"auto\":" + String(autoVal ? "true" : "false")
                    + ",\"pump\":" + String(pumpVal ? "true" : "false") + "}";
     http.PUT(payload);
     http.end();
   }
+  statusHttpReady = false;
 }
 
-void syncWithFirebase() {
+void pushStatusToFirebase() {
   if (WiFi.status() != WL_CONNECTED) return;
 
-  if (!firebaseControlInitialized) {
-    pushFirebaseControl(autoMode, pumpState);
-    firebaseControlInitialized = true;
+  if (!statusHttpReady) {
+    statusHttp.setReuse(true);
+    statusHttp.setTimeout(3000);
+    String url = String(FIREBASE_URL) + "/gartek/status.json";
+    statusHttpReady = statusHttp.begin(statusClient, url);
+    if (!statusHttpReady) return;
+  }
+
+  statusHttp.addHeader("Content-Type", "application/json");
+  String json = "{";
+  json += "\"soil\":" + String(soilMoisture) + ",";
+  json += "\"raw\":" + String(rawSoilADC) + ",";
+  json += "\"temp\":" + String(temperature, 1) + ",";
+  json += "\"hum\":" + String(airHumidity, 1) + ",";
+  json += "\"threshold\":" + String(activeDryThreshold) + ",";
+  json += "\"auto\":" + String(autoMode ? "true" : "false") + ",";
+  json += "\"pump\":" + String(pumpState ? "true" : "false") + ",";
+  json += "\"uptime\":" + String(millis() / 1000) + ",";
+  json += "\"lastSeen\":{\".sv\":\"timestamp\"}";
+  json += "}";
+
+  int code = statusHttp.PUT(json);
+  if (code == 200) {
+    statusDirty = false;
   } else {
-    HTTPClient httpGet;
-    String controlUrl = String(FIREBASE_URL) + "/gartek/control.json";
-    if (httpGet.begin(secureClient, controlUrl)) {
-      int code = httpGet.GET();
-      if (code == 200) {
-        String body = httpGet.getString();
-        body.replace(" ", "");
-        if (body.indexOf("\"auto\":true") >= 0) {
-          autoMode = true;
-        } else if (body.indexOf("\"auto\":false") >= 0) {
-          autoMode = false;
-        }
-        if (!autoMode) {
-          if (body.indexOf("\"pump\":true") >= 0) {
-            setPump(true);
-          } else if (body.indexOf("\"pump\":false") >= 0) {
-            setPump(false);
-          }
-        }
+    Serial.printf("Firebase status PUT gagal: HTTP %d\n", code);
+    statusHttp.end();
+    statusHttpReady = false;
+  }
+}
+
+void connectFirebaseStream() {
+  if (WiFi.status() != WL_CONNECTED) return;
+
+  streamClient.stop();
+  streamConnected = false;
+  currentEvent = "";
+
+  if (!streamClient.connect(FIREBASE_HOST, 443)) {
+    Serial.println("Stream SSE gagal terhubung, coba lagi...");
+    return;
+  }
+
+  streamClient.print(
+    String("GET /gartek/control.json HTTP/1.1\r\n") +
+    "Host: " + FIREBASE_HOST + "\r\n" +
+    "Accept: text/event-stream\r\n" +
+    "Cache-Control: no-cache\r\n" +
+    "Connection: keep-alive\r\n\r\n"
+  );
+
+  streamConnected = true;
+  lastStreamActivity = millis();
+  Serial.println("Firebase SSE Stream aktif (kontrol real-time tanpa delay)!");
+}
+
+void applyControlJson(String dataLine) {
+  dataLine.replace(" ", "");
+  bool changed = false;
+
+  if (dataLine.indexOf("\"path\":\"/auto\"") >= 0) {
+    if (dataLine.indexOf("\"data\":true") >= 0) {
+      if (!autoMode) { autoMode = true; changed = true; }
+    } else if (dataLine.indexOf("\"data\":false") >= 0) {
+      if (autoMode) { autoMode = false; changed = true; }
+    }
+  } else if (dataLine.indexOf("\"path\":\"/pump\"") >= 0) {
+    if (!autoMode) {
+      if (dataLine.indexOf("\"data\":true") >= 0 && !pumpState) {
+        setPump(true);
+        changed = true;
+      } else if (dataLine.indexOf("\"data\":false") >= 0 && pumpState) {
+        setPump(false);
+        changed = true;
       }
-      httpGet.end();
+    }
+  } else if (dataLine.indexOf("\"path\":\"/\"") >= 0) {
+    if (dataLine.indexOf("\"auto\":true") >= 0 && !autoMode) {
+      autoMode = true;
+      changed = true;
+    } else if (dataLine.indexOf("\"auto\":false") >= 0 && autoMode) {
+      autoMode = false;
+      changed = true;
+    }
+    if (!autoMode) {
+      if (dataLine.indexOf("\"pump\":true") >= 0 && !pumpState) {
+        setPump(true);
+        changed = true;
+      } else if (dataLine.indexOf("\"pump\":false") >= 0 && pumpState) {
+        setPump(false);
+        changed = true;
+      }
     }
   }
 
-  readSensorsAndControl();
-
-  HTTPClient httpPut;
-  String statusUrl = String(FIREBASE_URL) + "/gartek/status.json";
-  if (httpPut.begin(secureClient, statusUrl)) {
-    httpPut.addHeader("Content-Type", "application/json");
-    String json = "{";
-    json += "\"soil\":" + String(soilMoisture) + ",";
-    json += "\"raw\":" + String(rawSoilADC) + ",";
-    json += "\"temp\":" + String(temperature, 1) + ",";
-    json += "\"hum\":" + String(airHumidity, 1) + ",";
-    json += "\"threshold\":" + String(activeDryThreshold) + ",";
-    json += "\"auto\":" + String(autoMode ? "true" : "false") + ",";
-    json += "\"pump\":" + String(pumpState ? "true" : "false") + ",";
-    json += "\"uptime\":" + String(millis() / 1000) + ",";
-    json += "\"lastSeen\":{\".sv\":\"timestamp\"}";
-    json += "}";
-    int code = httpPut.PUT(json);
-    if (code != 200) {
-      Serial.printf("Firebase status PUT gagal: HTTP %d\n", code);
+  if (changed) {
+    if (autoMode) {
+      readSensorsAndControl();
     }
-    httpPut.end();
+    updateOLED();
+    statusDirty = true;
+    lastStatusPush = 0;
+    Serial.printf("[INSTANT] Mode: %s | Pompa: %s\n",
+                  autoMode ? "AUTO" : "MANUAL", pumpState ? "ON" : "OFF");
+  }
+}
+
+void handleFirebaseStream() {
+  if (WiFi.status() != WL_CONNECTED) {
+    streamConnected = false;
+    return;
+  }
+
+  if (!streamConnected || !streamClient.connected()
+      || (millis() - lastStreamActivity > STREAM_TIMEOUT_MS)) {
+    if (millis() - lastStreamRetry >= STREAM_RETRY_MS) {
+      lastStreamRetry = millis();
+      connectFirebaseStream();
+    }
+    return;
+  }
+
+  while (streamClient.available()) {
+    String line = streamClient.readStringUntil('\n');
+    line.trim();
+    lastStreamActivity = millis();
+
+    if (line.startsWith("event:")) {
+      currentEvent = line.substring(6);
+      currentEvent.trim();
+    } else if (line.startsWith("data:")) {
+      String payload = line.substring(5);
+      payload.trim();
+      if (currentEvent == "put" || currentEvent == "patch") {
+        if (payload != "null" && payload.length() > 2) {
+          applyControlJson(payload);
+        }
+      }
+    }
   }
 }
 
@@ -382,6 +493,8 @@ void handleSetAuto() {
     if (autoMode) {
       readSensorsAndControl();
     }
+    statusDirty = true;
+    lastStatusPush = 0;
     pushFirebaseControl(autoMode, pumpState);
   }
   server.send(200, "text/plain", "OK");
@@ -390,6 +503,8 @@ void handleSetAuto() {
 void handleSetPump() {
   if (!autoMode && server.hasArg("state")) {
     setPump(server.arg("state") == "1");
+    statusDirty = true;
+    lastStatusPush = 0;
     pushFirebaseControl(autoMode, pumpState);
   }
   server.send(200, "text/plain", "OK");
@@ -432,7 +547,9 @@ void setup() {
   Serial.print("Alamat IP Web Dashboard: http://");
   Serial.println(WiFi.localIP());
 
-  secureClient.setInsecure();
+  streamClient.setInsecure();
+  streamClient.setTimeout(200);
+  statusClient.setInsecure();
 
   ipDisplayUntil = millis() + 5000;
 
@@ -444,11 +561,18 @@ void setup() {
 
   readSensorsAndControl();
   updateOLED();
-  syncWithFirebase();
+
+  if (!firebaseControlInitialized) {
+    pushFirebaseControl(autoMode, pumpState);
+    firebaseControlInitialized = true;
+  }
+  pushStatusToFirebase();
+  connectFirebaseStream();
 }
 
 void loop() {
   server.handleClient();
+  handleFirebaseStream();
 
   if (digitalRead(PIN_BUTTON) == LOW) {
     ipDisplayUntil = millis() + 5000;
@@ -465,8 +589,8 @@ void loop() {
                   autoMode ? "AUTO" : "MANUAL", pumpState ? "ON" : "OFF");
   }
 
-  if (millis() - lastFirebaseSync >= FIREBASE_INTERVAL) {
-    lastFirebaseSync = millis();
-    syncWithFirebase();
+  if (statusDirty || (millis() - lastStatusPush >= STATUS_INTERVAL)) {
+    lastStatusPush = millis();
+    pushStatusToFirebase();
   }
 }

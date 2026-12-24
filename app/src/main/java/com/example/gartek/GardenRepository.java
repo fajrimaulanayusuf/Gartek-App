@@ -19,9 +19,10 @@ public class GardenRepository {
         void onAlert(String message);
     }
 
-    private static final long POLL_INTERVAL_MS = 2000L;
+    private static final long POLL_INTERVAL_MS = 1000L;
     private static final long SAMPLE_SAVE_INTERVAL_MS = 60_000L;
     private static final long FIREBASE_STALE_MS = 25_000L;
+    private static final long PENDING_OVERRIDE_MS = 5000L;
 
     private static GardenRepository instance;
 
@@ -36,6 +37,14 @@ public class GardenRepository {
     private GardenStatus lastStatus = null;
     private String lastError = null;
     private boolean requestInFlight = false;
+
+    private boolean hasPendingAuto = false;
+    private boolean pendingAutoVal = false;
+    private long pendingAutoUntilMs = 0L;
+
+    private boolean hasPendingPump = false;
+    private boolean pendingPumpVal = false;
+    private long pendingPumpUntilMs = 0L;
 
     private boolean hasPreviousPumpState = false;
     private boolean previousPumpOn = false;
@@ -145,10 +154,11 @@ public class GardenRepository {
                         return;
                     }
                 }
+                GardenStatus effective = applyPendingOverrides(result);
                 isConnected = true;
                 lastError = null;
-                handleNewStatus(result);
-                lastStatus = result;
+                handleNewStatus(effective);
+                lastStatus = effective;
                 notifyState();
             }
 
@@ -166,6 +176,45 @@ public class GardenRepository {
         } else {
             apiClient.fetchStatus(GardenPrefs.getEsp32Ip(appContext), cb);
         }
+    }
+
+    private GardenStatus applyPendingOverrides(GardenStatus raw) {
+        long now = System.currentTimeMillis();
+        boolean autoVal = raw.autoMode;
+        boolean pumpVal = raw.pumpOn;
+
+        if (hasPendingAuto) {
+            if (raw.autoMode == pendingAutoVal || now >= pendingAutoUntilMs) {
+                hasPendingAuto = false;
+            } else {
+                autoVal = pendingAutoVal;
+            }
+        }
+
+        if (hasPendingPump) {
+            if (raw.pumpOn == pendingPumpVal || now >= pendingPumpUntilMs) {
+                hasPendingPump = false;
+            } else {
+                pumpVal = pendingPumpVal;
+            }
+        }
+
+        if (autoVal == raw.autoMode && pumpVal == raw.pumpOn) {
+            return raw;
+        }
+        return new GardenStatus(
+                raw.soil, raw.raw, raw.temp, raw.hum,
+                raw.threshold, autoVal, pumpVal, raw.uptimeSec, raw.lastSeenMs
+        );
+    }
+
+    private void emitOptimisticState(boolean newAuto, boolean newPump) {
+        if (lastStatus == null) return;
+        lastStatus = new GardenStatus(
+                lastStatus.soil, lastStatus.raw, lastStatus.temp, lastStatus.hum,
+                lastStatus.threshold, newAuto, newPump, lastStatus.uptimeSec, lastStatus.lastSeenMs
+        );
+        notifyState();
     }
 
     public void testConnection(boolean firebaseMode, String target, Esp32ApiClient.Callback<GardenStatus> callback) {
@@ -198,15 +247,23 @@ public class GardenRepository {
         if (enabled && quickWaterRemaining > 0) {
             cancelQuickWater();
         }
+        hasPendingAuto = true;
+        pendingAutoVal = enabled;
+        pendingAutoUntilMs = System.currentTimeMillis() + PENDING_OVERRIDE_MS;
+        if (lastStatus != null) {
+            emitOptimisticState(enabled, lastStatus.pumpOn);
+        }
+
         Esp32ApiClient.Callback<Void> cb = new Esp32ApiClient.Callback<Void>() {
             @Override
             public void onSuccess(Void result) {
-                pollNow();
                 if (callback != null) callback.onSuccess(result);
             }
 
             @Override
             public void onError(String message) {
+                hasPendingAuto = false;
+                pollNow();
                 if (callback != null) callback.onError(message);
             }
         };
@@ -222,15 +279,23 @@ public class GardenRepository {
         if (!enabled && quickWaterRemaining > 0) {
             cancelQuickWater();
         }
+        hasPendingPump = true;
+        pendingPumpVal = enabled;
+        pendingPumpUntilMs = System.currentTimeMillis() + PENDING_OVERRIDE_MS;
+        if (lastStatus != null) {
+            emitOptimisticState(lastStatus.autoMode, enabled);
+        }
+
         Esp32ApiClient.Callback<Void> cb = new Esp32ApiClient.Callback<Void>() {
             @Override
             public void onSuccess(Void result) {
-                pollNow();
                 if (callback != null) callback.onSuccess(result);
             }
 
             @Override
             public void onError(String message) {
+                hasPendingPump = false;
+                pollNow();
                 if (callback != null) callback.onError(message);
             }
         };
@@ -252,6 +317,16 @@ public class GardenRepository {
                 ? GardenPrefs.getFirebaseUrl(appContext)
                 : GardenPrefs.getEsp32Ip(appContext);
 
+        hasPendingAuto = true;
+        pendingAutoVal = false;
+        pendingAutoUntilMs = System.currentTimeMillis() + PENDING_OVERRIDE_MS;
+        hasPendingPump = true;
+        pendingPumpVal = true;
+        pendingPumpUntilMs = System.currentTimeMillis() + PENDING_OVERRIDE_MS;
+        if (lastStatus != null) {
+            emitOptimisticState(false, true);
+        }
+
         Esp32ApiClient.Callback<Void> afterAutoOff = new Esp32ApiClient.Callback<Void>() {
             @Override
             public void onSuccess(Void unused) {
@@ -263,12 +338,13 @@ public class GardenRepository {
                         notifyQuickWater(quickWaterRemaining);
                         handler.removeCallbacks(quickWaterRunnable);
                         handler.postDelayed(quickWaterRunnable, 1000L);
-                        pollNow();
                         if (callback != null) callback.onSuccess(null);
                     }
 
                     @Override
                     public void onError(String message) {
+                        hasPendingPump = false;
+                        pollNow();
                         if (callback != null) callback.onError(message);
                     }
                 };
@@ -281,6 +357,9 @@ public class GardenRepository {
 
             @Override
             public void onError(String message) {
+                hasPendingAuto = false;
+                hasPendingPump = false;
+                pollNow();
                 if (callback != null) callback.onError(message);
             }
         };
@@ -302,17 +381,24 @@ public class GardenRepository {
     }
 
     private void stopQuickWaterInternal(boolean finishedNaturally) {
+        hasPendingPump = true;
+        pendingPumpVal = false;
+        pendingPumpUntilMs = System.currentTimeMillis() + PENDING_OVERRIDE_MS;
+        if (lastStatus != null) {
+            emitOptimisticState(lastStatus.autoMode, false);
+        }
+
         Esp32ApiClient.Callback<Void> cb = new Esp32ApiClient.Callback<Void>() {
             @Override
             public void onSuccess(Void result) {
                 if (finishedNaturally) {
                     notifyAlert("Penyiraman terjadwal/cepat selesai. Pompa dimatikan.");
                 }
-                pollNow();
             }
 
             @Override
             public void onError(String message) {
+                hasPendingPump = false;
                 notifyAlert("Gagal menghentikan pompa! Cek koneksi internet/WiFi ke ESP32.");
             }
         };
