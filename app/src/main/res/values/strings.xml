@@ -1,0 +1,93 @@
+<resources>
+    <string name="app_name">Gartek</string>
+    <string name="app_full_title">Smart Garden Monitor</string>
+    <string name="app_subtitle">Penyiraman Otomatis &amp; Pemantauan Kangkung</string>
+    <string name="status_live_connected">Terhubung</string>
+    <string name="status_offline">Terputus</string>
+
+    <string name="nav_home">Beranda</string>
+    <string name="nav_schedule">Jadwal</string>
+    <string name="nav_analytics">Statistik</string>
+    <string name="nav_settings">Pengaturan</string>
+
+    <string name="chip_plant">Kangkung Darat</string>
+    <string name="chip_sensors">LM393 • DHT11 • OLED</string>
+
+    <string name="banner_title_offline">Belum Terhubung ke ESP32</string>
+    <string name="banner_desc_offline">Pastikan HP dan ESP32 berada di WiFi yang sama, lalu cek IP di menu Pengaturan.</string>
+
+    <string name="section_sensor_title">Monitoring Sensor Realtime</string>
+    <string name="label_temp">SUHU UDARA</string>
+    <string name="label_soil">KELEMBAPAN TANAH</string>
+    <string name="label_air">KELEMBAPAN UDARA</string>
+    <string name="label_threshold">BATAS ADAPTIF</string>
+
+    <string name="val_placeholder">--</string>
+    <string name="desc_temp_default">Sensor DHT11 (GPIO 4)</string>
+    <string name="desc_soil_default">Sensor LM393 (GPIO 34)</string>
+    <string name="desc_air_default">Mikroklimat sekitar</string>
+    <string name="desc_threshold_default">Henti otomatis di 50%</string>
+
+    <string name="section_control_title">Kontrol Irigasi &amp; Pompa</string>
+    <string name="title_auto_mode">AUTO MODE</string>
+    <string name="desc_auto_mode">Siram otomatis di bawah batas adaptif, berhenti di 50%</string>
+    <string name="title_manual_pump">PUMP CONTROL</string>
+    <string name="desc_manual_pump_auto">Matikan Auto Mode terlebih dahulu untuk kontrol manual</string>
+    <string name="desc_manual_pump_manual">Kontrol manual aktif: geser tuas untuk menyalakan/mematikan pompa</string>
+    <string name="desc_manual_pump_offline">Hubungkan ke ESP32 untuk mengontrol pompa</string>
+    <string name="btn_quick_water">Siram Cepat 30 Detik</string>
+    <string name="btn_refresh_now">Refresh</string>
+
+    <string name="schedule_title">Jadwal Irigasi</string>
+    <string name="schedule_subtitle">Otomasi jadwal penyiraman kangkung</string>
+    <string name="btn_add_schedule">+ Tambah Jadwal</string>
+    <string name="schedule_summary_title">Jadwal Lokal</string>
+    <string name="schedule_summary_desc">Tersimpan lokal di HP. Otomatis memicu pompa saat terhubung ke ESP32.</string>
+
+    <string name="holiday_mode_title">Mode Perlindungan Hujan / Libur</string>
+    <string name="holiday_mode_desc">Tunda jadwal penyiraman jika kelembapan tanah sudah ≥ 50%</string>
+
+    <string name="analytics_title">Statistik &amp; Riwayat</string>
+    <string name="analytics_subtitle">Data tercatat lokal dari ESP32 selama terhubung</string>
+    <string name="filter_today">Hari Ini</string>
+    <string name="filter_week">7 Hari</string>
+    <string name="filter_month">30 Hari</string>
+
+    <string name="label_cycles_title">Siklus Penyiraman</string>
+    <string name="label_duration_title">Total Durasi Siram</string>
+
+    <string name="chart_soil_title">Tren Kelembapan Tanah (7 Hari Terakhir)</string>
+    <string name="chart_soil_subtitle">Rata-rata sampel yang terekam saat aplikasi terhubung</string>
+
+    <string name="log_section_title">Riwayat Log Penyiraman</string>
+    <string name="log_empty_message">Belum ada riwayat penyiraman tercatat.\nBiarkan aplikasi terhubung ke ESP32 agar setiap siklus pompa otomatis tersimpan di sini.</string>
+    <string name="btn_export_data">Ekspor Riwayat Data (.CSV)</string>
+    <string name="btn_clear_logs">Hapus Riwayat Lokal</string>
+
+    <string name="settings_title">Pengaturan</string>
+    <string name="settings_subtitle">Koneksi WiFi lokal ESP32 &amp; preferensi aplikasi</string>
+
+    <string name="section_device_title">Koneksi Perangkat ESP32</string>
+    <string name="device_name_title">Perangkat Mikrokontroler</string>
+    <string name="device_name_desc">ESP32 Dev Module • Smart Garden Monitor</string>
+    <string name="ip_hint">Alamat IP Lokal ESP32 (contoh: 10.228.60.47)</string>
+    <string name="ssid_hint">Nama WiFi / Hotspot (opsional, info saja)</string>
+    <string name="btn_test_connection">Tes Koneksi</string>
+
+    <string name="section_threshold_title">Logika Ambang Adaptif (Firmware)</string>
+    <string name="threshold_soil_min_title">Batas Siram Dasar (Normal)</string>
+    <string name="threshold_soil_min_desc">35% (+5% suhu ≥ 32°C, +5% udara ≤ 35% → maks 45%)</string>
+    <string name="threshold_soil_max_title">Batas Henti Histeresis</string>
+    <string name="threshold_soil_max_desc">Pompa otomatis mati saat kelembapan tanah ≥ 50%</string>
+
+    <string name="section_notifications_title">Peringatan Dalam Aplikasi</string>
+    <string name="notif_dry_title">Peringatan Tanah Kering</string>
+    <string name="notif_dry_desc">Tampilkan peringatan saat tanah di bawah batas adaptif</string>
+    <string name="notif_watering_done_title">Status Perubahan Pompa</string>
+    <string name="notif_watering_done_desc">Tampilkan notifikasi singkat saat pompa menyala atau berhenti</string>
+
+    <string name="section_about_title">Informasi Proyek &amp; Hardware</string>
+    <string name="about_app_name">Gartek - Smart Garden Monitor v2.0</string>
+    <string name="about_app_desc">ESP32 • Soil LM393 (GPIO 34) • DHT11 (GPIO 4) • OLED SSD1306 • Relay 5V (GPIO 5)</string>
+    <string name="btn_save_settings">Simpan &amp; Terapkan Koneksi</string>
+</resources>

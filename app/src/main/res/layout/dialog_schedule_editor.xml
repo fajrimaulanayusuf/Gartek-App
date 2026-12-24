@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="22dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="8dp">
+
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Nama jadwal (contoh: Siram Pagi)"
+        app:boxCornerRadiusBottomEnd="12dp"
+        app:boxCornerRadiusBottomStart="12dp"
+        app:boxCornerRadiusTopEnd="12dp"
+        app:boxCornerRadiusTopStart="12dp">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/etScheduleLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="textCapSentences"
+            android:maxLines="1"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnPickTime"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:text="06:30 WIB"
+            android:textColor="@color/primary_green"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            app:cornerRadius="12dp"
+            app:strokeColor="@color/primary_green" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:hint="Durasi (detik)"
+            app:boxCornerRadiusBottomEnd="12dp"
+            app:boxCornerRadiusBottomStart="12dp"
+            app:boxCornerRadiusTopEnd="12dp"
+            app:boxCornerRadiusTopStart="12dp">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/etScheduleDuration"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="number"
+                android:maxLines="1"
+                android:text="45"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp" />
+        </com.google.android.material.textfield.TextInputLayout>
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:text="Hari aktif"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <com.google.android.material.chip.ChipGroup
+        android:id="@+id/chipGroupDays"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        app:chipSpacingHorizontal="6dp"
+        app:chipSpacingVertical="4dp"
+        app:singleSelection="false">
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipDayMon"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="Sen"
+            android:textColor="@color/chip_text_color"
+            app:checkedIconVisible="false"
+            app:chipBackgroundColor="@color/chip_bg_color"
+            app:chipStrokeColor="@color/chip_stroke_color" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipDayTue"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="Sel"
+            android:textColor="@color/chip_text_color"
+            app:checkedIconVisible="false"
+            app:chipBackgroundColor="@color/chip_bg_color"
+            app:chipStrokeColor="@color/chip_stroke_color" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipDayWed"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="Rab"
+            android:textColor="@color/chip_text_color"
+            app:checkedIconVisible="false"
+            app:chipBackgroundColor="@color/chip_bg_color"
+            app:chipStrokeColor="@color/chip_stroke_color" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipDayThu"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="Kam"
+            android:textColor="@color/chip_text_color"
+            app:checkedIconVisible="false"
+            app:chipBackgroundColor="@color/chip_bg_color"
+            app:chipStrokeColor="@color/chip_stroke_color" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipDayFri"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="Jum"
+            android:textColor="@color/chip_text_color"
+            app:checkedIconVisible="false"
+            app:chipBackgroundColor="@color/chip_bg_color"
+            app:chipStrokeColor="@color/chip_stroke_color" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipDaySat"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="Sab"
+            android:textColor="@color/chip_text_color"
+            app:checkedIconVisible="false"
+            app:chipBackgroundColor="@color/chip_bg_color"
+            app:chipStrokeColor="@color/chip_stroke_color" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipDaySun"
+            style="@style/Widget.Material3.Chip.Filter"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="Min"
+            android:textColor="@color/chip_text_color"
+            app:checkedIconVisible="false"
+            app:chipBackgroundColor="@color/chip_bg_color"
+            app:chipStrokeColor="@color/chip_stroke_color" />
+    </com.google.android.material.chip.ChipGroup>
+
+</LinearLayout>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+
+    <color name="bg_app">#F4F7F4</color>
+    <color name="card_bg">#FFFFFFFF</color>
+    <color name="card_stroke">#E2E8F0</color>
+
+    <color name="primary_green">#1B4332</color>
+    <color name="primary_green_dark">#0F281E</color>
+    <color name="accent_green">#2D6A4F</color>
+    <color name="fresh_leaf">#52B788</color>
+    <color name="light_green_bg">#E8F5E9</color>
+
+    <color name="badge_live_bg">#E8F5EE</color>
+    <color name="badge_live_stroke">#C4EBD4</color>
+    <color name="badge_live_text">#15803D</color>
+    <color name="badge_live_dot">#22C55E</color>
+
+    <color name="badge_offline_bg">#FEF2F2</color>
+    <color name="badge_offline_stroke">#FECACA</color>
+    <color name="badge_offline_text">#B91C1C</color>
+    <color name="badge_warning_bg">#FFFBEB</color>
+    <color name="badge_warning_stroke">#FDE68A</color>
+    <color name="badge_warning_text">#B45309</color>
+
+    <color name="sensor_temp_icon">#E07A5F</color>
+    <color name="sensor_temp_bg">#FFF3ED</color>
+
+    <color name="sensor_soil_icon">#2D6A4F</color>
+    <color name="sensor_soil_bg">#EAF6EE</color>
+
+    <color name="sensor_air_icon">#0284C7</color>
+    <color name="sensor_air_bg">#EBF6FD</color>
+
+    <color name="sensor_tank_icon">#0D9488</color>
+    <color name="sensor_tank_bg">#E6F8F5</color>
+
+    <color name="text_primary">#1E293B</color>
+    <color name="text_secondary">#64748B</color>
+    <color name="text_muted">#94A3B8</color>
+
+    <color name="banner_status_bg">#ECFDF5</color>
+    <color name="banner_status_stroke">#A7F3D0</color>
+    <color name="banner_status_title">#065F46</color>
+    <color name="banner_status_desc">#047857</color>
+
+    <color name="divider_color">#F1F5F9</color>
+    <color name="btn_quick_water">#1B4332</color>
+</resources>
