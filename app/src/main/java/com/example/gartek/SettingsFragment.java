@@ -35,6 +35,7 @@ public class SettingsFragment extends Fragment implements GardenRepository.Liste
     private MaterialSwitch switchNotifDry;
     private MaterialSwitch switchNotifPump;
     private MaterialSwitch switchDarkMode;
+    private MaterialButton btnCheckUpdate;
     private MaterialButton btnSaveSettings;
 
     @Nullable
@@ -79,6 +80,7 @@ public class SettingsFragment extends Fragment implements GardenRepository.Liste
         switchNotifDry = view.findViewById(R.id.switchNotifDry);
         switchNotifPump = view.findViewById(R.id.switchNotifPump);
         switchDarkMode = view.findViewById(R.id.switchDarkMode);
+        btnCheckUpdate = view.findViewById(R.id.btnCheckUpdate);
         btnSaveSettings = view.findViewById(R.id.btnSaveSettings);
     }
 
@@ -159,6 +161,11 @@ public class SettingsFragment extends Fragment implements GardenRepository.Liste
             Toast.makeText(requireContext(),
                     isChecked ? "Notifikasi status pompa aktif" : "Notifikasi status pompa nonaktif",
                     Toast.LENGTH_SHORT).show();
+        });
+
+        btnCheckUpdate.setOnClickListener(v -> {
+            Toast.makeText(requireContext(), "Mengecek versi terbaru di GitHub...", Toast.LENGTH_SHORT).show();
+            AppUpdateChecker.checkForUpdate(requireActivity(), true);
         });
 
         btnSaveSettings.setOnClickListener(v -> {
