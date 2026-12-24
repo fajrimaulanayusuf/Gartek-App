@@ -119,8 +119,11 @@ public class HomeFragment extends Fragment implements GardenRepository.Listener 
 
         btnRefreshHome.setOnClickListener(v -> {
             repo.pollNow();
+            String sourceLabel = GardenPrefs.isFirebaseMode(requireContext())
+                    ? "Firebase Cloud"
+                    : GardenPrefs.getEsp32Ip(requireContext());
             Toast.makeText(requireContext(),
-                    "Memperbarui data dari " + GardenPrefs.getEsp32Ip(requireContext()) + "...",
+                    "Memperbarui data dari " + sourceLabel + "...",
                     Toast.LENGTH_SHORT).show();
         });
 
@@ -231,7 +234,10 @@ public class HomeFragment extends Fragment implements GardenRepository.Listener 
     @Override
     public void onStateChanged(GardenStatus status, boolean connected, String errorMessage) {
         if (!isAdded() || getContext() == null) return;
-        String ip = GardenPrefs.getEsp32Ip(requireContext());
+        boolean firebaseMode = GardenPrefs.isFirebaseMode(requireContext());
+        String sourceLabel = firebaseMode
+                ? "Firebase Cloud"
+                : GardenPrefs.getEsp32Ip(requireContext());
 
         isUpdatingUi = true;
         try {
@@ -243,7 +249,9 @@ public class HomeFragment extends Fragment implements GardenRepository.Listener 
                 ivBannerIcon.setImageResource(R.drawable.ic_wifi);
                 ivBannerIcon.setColorFilter(ContextCompat.getColor(requireContext(), R.color.badge_offline_text));
                 tvBannerTitle.setText(R.string.banner_title_offline);
-                tvBannerDesc.setText(String.format("Gagal menghubungi %s. Ketuk badge 'Terputus' untuk atur IP.", ip));
+                tvBannerDesc.setText(errorMessage != null && !errorMessage.isEmpty()
+                        ? errorMessage
+                        : "Pastikan ESP32 aktif dan terhubung ke " + sourceLabel + ".");
 
                 switchAutoMode.setEnabled(false);
                 switchManualPump.setEnabled(false);
@@ -254,7 +262,7 @@ public class HomeFragment extends Fragment implements GardenRepository.Listener 
                 tvPumpBadge.setBackgroundResource(R.drawable.bg_badge_offline);
                 tvPumpBadge.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary));
 
-                tvFooterStatus.setText("Status Perangkat: Terputus (" + ip + ") | Uptime: --");
+                tvFooterStatus.setText("Status: Terputus (" + sourceLabel + ") | Uptime: --");
                 if (status == null) {
                     tvSoilValue.setText(R.string.val_placeholder);
                     tvTempValue.setText(R.string.val_placeholder);
@@ -321,7 +329,7 @@ public class HomeFragment extends Fragment implements GardenRepository.Listener 
                 tvPumpBadge.setTextColor(ContextCompat.getColor(requireContext(), R.color.badge_offline_text));
             }
 
-            tvFooterStatus.setText("Status Perangkat: Terhubung (" + ip + ") | Uptime: " + status.uptimeSec + " detik");
+            tvFooterStatus.setText("Status: Terhubung (" + sourceLabel + ") | Uptime: " + status.uptimeSec + " detik");
         } finally {
             isUpdatingUi = false;
         }

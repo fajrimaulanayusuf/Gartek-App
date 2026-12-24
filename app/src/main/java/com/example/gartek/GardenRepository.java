@@ -21,6 +21,7 @@ public class GardenRepository {
 
     private static final long POLL_INTERVAL_MS = 2000L;
     private static final long SAMPLE_SAVE_INTERVAL_MS = 60_000L;
+    private static final long FIREBASE_STALE_MS = 25_000L;
 
     private static GardenRepository instance;
 
@@ -127,12 +128,23 @@ public class GardenRepository {
 
     public void pollNow() {
         if (requestInFlight) return;
-        String ip = GardenPrefs.getEsp32Ip(appContext);
         requestInFlight = true;
-        apiClient.fetchStatus(ip, new Esp32ApiClient.Callback<GardenStatus>() {
+        boolean firebaseMode = GardenPrefs.isFirebaseMode(appContext);
+
+        Esp32ApiClient.Callback<GardenStatus> cb = new Esp32ApiClient.Callback<GardenStatus>() {
             @Override
             public void onSuccess(GardenStatus result) {
                 requestInFlight = false;
+                if (firebaseMode && result.lastSeenMs > 0L) {
+                    long ageMs = System.currentTimeMillis() - result.lastSeenMs;
+                    if (ageMs > FIREBASE_STALE_MS) {
+                        isConnected = false;
+                        lastStatus = result;
+                        lastError = "ESP32 offline (tidak ada update " + (ageMs / 1000L) + " dtk)";
+                        notifyState();
+                        return;
+                    }
+                }
                 isConnected = true;
                 lastError = null;
                 handleNewStatus(result);
@@ -147,14 +159,20 @@ public class GardenRepository {
                 lastError = message;
                 notifyState();
             }
-        });
+        };
+
+        if (firebaseMode) {
+            apiClient.fetchFirebaseStatus(GardenPrefs.getFirebaseUrl(appContext), cb);
+        } else {
+            apiClient.fetchStatus(GardenPrefs.getEsp32Ip(appContext), cb);
+        }
     }
 
-    public void testConnection(String ip, Esp32ApiClient.Callback<GardenStatus> callback) {
-        apiClient.fetchStatus(ip, new Esp32ApiClient.Callback<GardenStatus>() {
+    public void testConnection(boolean firebaseMode, String target, Esp32ApiClient.Callback<GardenStatus> callback) {
+        Esp32ApiClient.Callback<GardenStatus> cb = new Esp32ApiClient.Callback<GardenStatus>() {
             @Override
             public void onSuccess(GardenStatus result) {
-                if (Esp32ApiClient.normalizeIp(ip).equals(GardenPrefs.getEsp32Ip(appContext))) {
+                if (firebaseMode == GardenPrefs.isFirebaseMode(appContext)) {
                     isConnected = true;
                     lastError = null;
                     lastStatus = result;
@@ -167,15 +185,20 @@ public class GardenRepository {
             public void onError(String message) {
                 callback.onError(message);
             }
-        });
+        };
+
+        if (firebaseMode) {
+            apiClient.fetchFirebaseStatus(target, cb);
+        } else {
+            apiClient.fetchStatus(target, cb);
+        }
     }
 
     public void setAutoMode(boolean enabled, Esp32ApiClient.Callback<Void> callback) {
         if (enabled && quickWaterRemaining > 0) {
             cancelQuickWater();
         }
-        String ip = GardenPrefs.getEsp32Ip(appContext);
-        apiClient.setAuto(ip, enabled, new Esp32ApiClient.Callback<Void>() {
+        Esp32ApiClient.Callback<Void> cb = new Esp32ApiClient.Callback<Void>() {
             @Override
             public void onSuccess(Void result) {
                 pollNow();
@@ -186,15 +209,20 @@ public class GardenRepository {
             public void onError(String message) {
                 if (callback != null) callback.onError(message);
             }
-        });
+        };
+
+        if (GardenPrefs.isFirebaseMode(appContext)) {
+            apiClient.setFirebaseAuto(GardenPrefs.getFirebaseUrl(appContext), enabled, cb);
+        } else {
+            apiClient.setAuto(GardenPrefs.getEsp32Ip(appContext), enabled, cb);
+        }
     }
 
     public void setManualPump(boolean enabled, Esp32ApiClient.Callback<Void> callback) {
         if (!enabled && quickWaterRemaining > 0) {
             cancelQuickWater();
         }
-        String ip = GardenPrefs.getEsp32Ip(appContext);
-        apiClient.setPump(ip, enabled, new Esp32ApiClient.Callback<Void>() {
+        Esp32ApiClient.Callback<Void> cb = new Esp32ApiClient.Callback<Void>() {
             @Override
             public void onSuccess(Void result) {
                 pollNow();
@@ -205,7 +233,13 @@ public class GardenRepository {
             public void onError(String message) {
                 if (callback != null) callback.onError(message);
             }
-        });
+        };
+
+        if (GardenPrefs.isFirebaseMode(appContext)) {
+            apiClient.setFirebasePump(GardenPrefs.getFirebaseUrl(appContext), enabled, cb);
+        } else {
+            apiClient.setPump(GardenPrefs.getEsp32Ip(appContext), enabled, cb);
+        }
     }
 
     public void startQuickWater(int seconds, Esp32ApiClient.Callback<Void> callback) {
@@ -213,11 +247,15 @@ public class GardenRepository {
     }
 
     private void startTimedWater(int seconds, String modeLabel, Esp32ApiClient.Callback<Void> callback) {
-        String ip = GardenPrefs.getEsp32Ip(appContext);
-        apiClient.setAuto(ip, false, new Esp32ApiClient.Callback<Void>() {
+        boolean firebaseMode = GardenPrefs.isFirebaseMode(appContext);
+        String target = firebaseMode
+                ? GardenPrefs.getFirebaseUrl(appContext)
+                : GardenPrefs.getEsp32Ip(appContext);
+
+        Esp32ApiClient.Callback<Void> afterAutoOff = new Esp32ApiClient.Callback<Void>() {
             @Override
             public void onSuccess(Void unused) {
-                apiClient.setPump(ip, true, new Esp32ApiClient.Callback<Void>() {
+                Esp32ApiClient.Callback<Void> afterPumpOn = new Esp32ApiClient.Callback<Void>() {
                     @Override
                     public void onSuccess(Void unused2) {
                         pumpStartMode = modeLabel;
@@ -233,14 +271,25 @@ public class GardenRepository {
                     public void onError(String message) {
                         if (callback != null) callback.onError(message);
                     }
-                });
+                };
+                if (firebaseMode) {
+                    apiClient.setFirebasePump(target, true, afterPumpOn);
+                } else {
+                    apiClient.setPump(target, true, afterPumpOn);
+                }
             }
 
             @Override
             public void onError(String message) {
                 if (callback != null) callback.onError(message);
             }
-        });
+        };
+
+        if (firebaseMode) {
+            apiClient.setFirebaseAuto(target, false, afterAutoOff);
+        } else {
+            apiClient.setAuto(target, false, afterAutoOff);
+        }
     }
 
     public void cancelQuickWater() {
@@ -253,8 +302,7 @@ public class GardenRepository {
     }
 
     private void stopQuickWaterInternal(boolean finishedNaturally) {
-        String ip = GardenPrefs.getEsp32Ip(appContext);
-        apiClient.setPump(ip, false, new Esp32ApiClient.Callback<Void>() {
+        Esp32ApiClient.Callback<Void> cb = new Esp32ApiClient.Callback<Void>() {
             @Override
             public void onSuccess(Void result) {
                 if (finishedNaturally) {
@@ -265,9 +313,15 @@ public class GardenRepository {
 
             @Override
             public void onError(String message) {
-                notifyAlert("Gagal menghentikan pompa! Cek koneksi WiFi ke ESP32.");
+                notifyAlert("Gagal menghentikan pompa! Cek koneksi internet/WiFi ke ESP32.");
             }
-        });
+        };
+
+        if (GardenPrefs.isFirebaseMode(appContext)) {
+            apiClient.setFirebasePump(GardenPrefs.getFirebaseUrl(appContext), false, cb);
+        } else {
+            apiClient.setPump(GardenPrefs.getEsp32Ip(appContext), false, cb);
+        }
     }
 
     private void handleNewStatus(GardenStatus status) {

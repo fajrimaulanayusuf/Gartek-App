@@ -7,6 +7,7 @@ import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -20,8 +21,8 @@ public class Esp32ApiClient {
         void onError(String message);
     }
 
-    private static final int CONNECT_TIMEOUT_MS = 2500;
-    private static final int READ_TIMEOUT_MS = 2500;
+    private static final int CONNECT_TIMEOUT_MS = 4000;
+    private static final int READ_TIMEOUT_MS = 4000;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -41,6 +42,18 @@ public class Esp32ApiClient {
         return cleaned.trim();
     }
 
+    public static String normalizeFirebaseUrl(String raw) {
+        if (raw == null) return "";
+        String cleaned = raw.trim();
+        while (cleaned.endsWith("/")) {
+            cleaned = cleaned.substring(0, cleaned.length() - 1);
+        }
+        if (!cleaned.isEmpty() && !cleaned.startsWith("https://") && !cleaned.startsWith("http://")) {
+            cleaned = "https://" + cleaned;
+        }
+        return cleaned;
+    }
+
     public void fetchStatus(String ip, Callback<GardenStatus> callback) {
         String host = normalizeIp(ip);
         if (host.isEmpty()) {
@@ -49,19 +62,9 @@ public class Esp32ApiClient {
         }
         executor.execute(() -> {
             try {
-                String body = httpGet("http://" + host + "/status");
+                String body = httpRequest("http://" + host + "/status", "GET", null);
                 JSONObject json = new JSONObject(body);
-                GardenStatus status = new GardenStatus(
-                        json.optInt("soil", 0),
-                        json.optInt("raw", 0),
-                        json.optDouble("temp", 0.0),
-                        json.optDouble("hum", 0.0),
-                        json.optInt("threshold", 35),
-                        json.optBoolean("auto", true),
-                        json.optBoolean("pump", false),
-                        json.optLong("uptime", 0L)
-                );
-                postSuccess(callback, status);
+                postSuccess(callback, parseStatus(json));
             } catch (Exception e) {
                 postError(callback, e.getMessage() != null ? e.getMessage() : "Gagal terhubung ke ESP32");
             }
@@ -69,14 +72,57 @@ public class Esp32ApiClient {
     }
 
     public void setAuto(String ip, boolean enabled, Callback<Void> callback) {
-        sendControl(ip, "/setAuto?state=" + (enabled ? "1" : "0"), callback);
+        sendLocalControl(ip, "/setAuto?state=" + (enabled ? "1" : "0"), callback);
     }
 
     public void setPump(String ip, boolean enabled, Callback<Void> callback) {
-        sendControl(ip, "/setPump?state=" + (enabled ? "1" : "0"), callback);
+        sendLocalControl(ip, "/setPump?state=" + (enabled ? "1" : "0"), callback);
     }
 
-    private void sendControl(String ip, String path, Callback<Void> callback) {
+    public void fetchFirebaseStatus(String baseUrl, Callback<GardenStatus> callback) {
+        String url = normalizeFirebaseUrl(baseUrl);
+        if (url.isEmpty()) {
+            postError(callback, "URL Firebase kosong");
+            return;
+        }
+        executor.execute(() -> {
+            try {
+                String body = httpRequest(url + "/gartek/status.json", "GET", null);
+                if (body == null || body.trim().equals("null") || body.trim().isEmpty()) {
+                    postError(callback, "Belum ada data dari ESP32 di Firebase");
+                    return;
+                }
+                JSONObject json = new JSONObject(body);
+                postSuccess(callback, parseStatus(json));
+            } catch (Exception e) {
+                postError(callback, e.getMessage() != null ? e.getMessage() : "Gagal membaca Firebase");
+            }
+        });
+    }
+
+    public void setFirebaseAuto(String baseUrl, boolean enabled, Callback<Void> callback) {
+        sendFirebasePut(baseUrl, "/gartek/control/auto.json", enabled ? "true" : "false", callback);
+    }
+
+    public void setFirebasePump(String baseUrl, boolean enabled, Callback<Void> callback) {
+        sendFirebasePut(baseUrl, "/gartek/control/pump.json", enabled ? "true" : "false", callback);
+    }
+
+    private GardenStatus parseStatus(JSONObject json) {
+        return new GardenStatus(
+                json.optInt("soil", 0),
+                json.optInt("raw", 0),
+                json.optDouble("temp", 0.0),
+                json.optDouble("hum", 0.0),
+                json.optInt("threshold", 35),
+                json.optBoolean("auto", true),
+                json.optBoolean("pump", false),
+                json.optLong("uptime", 0L),
+                json.optLong("lastSeen", 0L)
+        );
+    }
+
+    private void sendLocalControl(String ip, String path, Callback<Void> callback) {
         String host = normalizeIp(ip);
         if (host.isEmpty()) {
             postError(callback, "Alamat IP ESP32 kosong");
@@ -84,7 +130,7 @@ public class Esp32ApiClient {
         }
         executor.execute(() -> {
             try {
-                httpGet("http://" + host + path);
+                httpRequest("http://" + host + path, "GET", null);
                 postSuccess(callback, null);
             } catch (Exception e) {
                 postError(callback, e.getMessage() != null ? e.getMessage() : "Gagal mengirim perintah");
@@ -92,15 +138,40 @@ public class Esp32ApiClient {
         });
     }
 
-    private String httpGet(String urlString) throws Exception {
+    private void sendFirebasePut(String baseUrl, String path, String jsonBody, Callback<Void> callback) {
+        String url = normalizeFirebaseUrl(baseUrl);
+        if (url.isEmpty()) {
+            postError(callback, "URL Firebase kosong");
+            return;
+        }
+        executor.execute(() -> {
+            try {
+                httpRequest(url + path, "PUT", jsonBody);
+                postSuccess(callback, null);
+            } catch (Exception e) {
+                postError(callback, e.getMessage() != null ? e.getMessage() : "Gagal mengirim ke Firebase");
+            }
+        });
+    }
+
+    private String httpRequest(String urlString, String method, String jsonBody) throws Exception {
         HttpURLConnection conn = null;
         try {
             URL url = new URL(urlString);
             conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("GET");
+            conn.setRequestMethod(method);
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
             conn.setReadTimeout(READ_TIMEOUT_MS);
             conn.setUseCaches(false);
+
+            if (jsonBody != null) {
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(jsonBody.getBytes(StandardCharsets.UTF_8));
+                    os.flush();
+                }
+            }
 
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) {

@@ -9,9 +9,15 @@ public class GardenStatus {
     public final boolean autoMode;
     public final boolean pumpOn;
     public final long uptimeSec;
+    public final long lastSeenMs;
 
     public GardenStatus(int soil, int raw, double temp, double hum, int threshold,
                         boolean autoMode, boolean pumpOn, long uptimeSec) {
+        this(soil, raw, temp, hum, threshold, autoMode, pumpOn, uptimeSec, 0L);
+    }
+
+    public GardenStatus(int soil, int raw, double temp, double hum, int threshold,
+                        boolean autoMode, boolean pumpOn, long uptimeSec, long lastSeenMs) {
         this.soil = soil;
         this.raw = raw;
         this.temp = temp;
@@ -20,5 +26,6 @@ public class GardenStatus {
         this.autoMode = autoMode;
         this.pumpOn = pumpOn;
         this.uptimeSec = uptimeSec;
+        this.lastSeenMs = lastSeenMs;
     }
 }

@@ -87,7 +87,7 @@
     <string name="notif_watering_done_desc">Tampilkan notifikasi singkat saat pompa menyala atau berhenti</string>
 
     <string name="section_about_title">Informasi Proyek &amp; Hardware</string>
-    <string name="about_app_name">Gartek - Smart Garden Monitor v2.0</string>
+    <string name="about_app_name">Gartek - Smart Garden Monitor v2.1</string>
     <string name="about_app_desc">ESP32 • Soil LM393 (GPIO 34) • DHT11 (GPIO 4) • OLED SSD1306 • Relay 5V (GPIO 5)</string>
     <string name="btn_save_settings">Simpan &amp; Terapkan Koneksi</string>
 </resources>
